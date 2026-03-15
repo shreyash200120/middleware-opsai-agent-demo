@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Middleware — OpsAI Error Detection & Auto-Fix Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0B0F;
+  --s1:#0F1117;
+  --s2:#161920;
+  --s3:#1E2230;
+  --s4:#252A38;
+  --border:rgba(255,255,255,0.06);
+  --border2:rgba(255,255,255,0.11);
+  --text:#E4E8F0;
+  --text2:#7A8499;
+  --text3:#424D61;
+  --mw-blue:#4D7CFE;
+  --mw-blue-dim:rgba(77,124,254,0.1);
+  --mw-blue-border:rgba(77,124,254,0.25);
+  --green:#22C55E;
+  --green-dim:rgba(34,197,94,0.08);
+  --green-border:rgba(34,197,94,0.2);
+  --red:#EF4444;
+  --red-dim:rgba(239,68,68,0.08);
+  --red-border:rgba(239,68,68,0.2);
+  --amber:#F59E0B;
+  --amber-dim:rgba(245,158,11,0.08);
+  --amber-border:rgba(245,158,11,0.2);
+  --purple:#8B5CF6;
+  --purple-dim:rgba(139,92,246,0.08);
+  --purple-border:rgba(139,92,246,0.2);
+  --teal:#06B6D4;
+  --teal-dim:rgba(6,182,212,0.08);
+  --teal-border:rgba(6,182,212,0.2);
+  --orange:#F97316;
+  --orange-dim:rgba(249,115,22,0.08);
+  --orange-border:rgba(249,115,22,0.2);
+  --pink:#EC4899;
+  --pink-dim:rgba(236,72,153,0.08);
+  --pink-border:rgba(236,72,153,0.2);
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Inter',sans-serif;
+  --r:8px;--r-sm:5px;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+/* ── TOPBAR ── */
+.topbar{height:46px;background:var(--s1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:10px;flex-shrink:0;}
+.tb-logo{display:flex;align-items:center;gap:8px;padding-right:14px;border-right:1px solid var(--border);}
+.tb-logo-mark{width:26px;height:26px;background:var(--mw-blue);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;}
+.tb-logo-text{font-size:13.5px;font-weight:600;letter-spacing:-0.01em;}
+.tb-nav{display:flex;gap:1px;}
+.tb-nav-item{padding:5px 11px;border-radius:var(--r-sm);font-size:12.5px;color:var(--text2);cursor:pointer;background:none;border:none;font-family:var(--sans);transition:all 0.12s;}
+.tb-nav-item:hover{background:var(--s3);color:var(--text);}
+.tb-nav-item.active{background:var(--s3);color:var(--text);}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:8px;}
+.tb-org{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);padding:4px 9px;border-radius:var(--r-sm);background:var(--s2);border:1px solid var(--border);}
+.tb-org-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px rgba(34,197,94,0.5);}
+.tb-btn{padding:5px 11px;border-radius:var(--r-sm);font-size:12px;font-family:var(--sans);font-weight:500;cursor:pointer;border:1px solid var(--border2);background:var(--s2);color:var(--text2);transition:all 0.12s;}
+.tb-btn:hover{background:var(--s3);color:var(--text);}
+.tb-btn-primary{background:var(--mw-blue);border-color:var(--mw-blue);color:#fff;}
+.tb-btn-primary:hover{background:#3D6CF0;}
+
+/* ── LAYOUT ── */
+.layout{display:flex;flex:1;overflow:hidden;}
+
+/* ── SIDEBAR ── */
+.sidebar{width:210px;background:var(--s1);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto;}
+.sb-section{padding:8px 8px 4px;}
+.sb-label{font-size:9.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.1em;color:var(--text3);padding:4px 8px 3px;margin-top:6px;}
+.sb-item{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:var(--r-sm);font-size:12.5px;color:var(--text2);cursor:pointer;background:none;border:none;width:100%;text-align:left;font-family:var(--sans);transition:all 0.12s;}
+.sb-item:hover{background:var(--s3);color:var(--text);}
+.sb-item.active{background:var(--mw-blue-dim);color:var(--mw-blue);font-weight:500;}
+.sb-ic{font-size:13px;width:16px;text-align:center;flex-shrink:0;}
+.sb-ct{margin-left:auto;font-family:var(--mono);font-size:9.5px;background:var(--s3);padding:1px 5px;border-radius:3px;color:var(--text3);}
+.sb-item.active .sb-ct{background:var(--mw-blue-dim);color:var(--mw-blue);}
+.sb-alert-dot{width:6px;height:6px;border-radius:50%;background:var(--red);box-shadow:0 0 5px rgba(239,68,68,0.6);animation:pulse 1.5s infinite;flex-shrink:0;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+.attr-card{margin:auto 8px 8px;padding:9px 10px;background:var(--s2);border:1px solid var(--border);border-radius:var(--r);font-size:11px;color:var(--text3);line-height:1.7;}
+.attr-card a{color:var(--mw-blue);text-decoration:none;}
+.attr-card span{color:var(--text2);}
+
+/* ── MAIN ── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+
+/* metrics bar */
+.metrics-bar{display:grid;grid-template-columns:repeat(6,1fr);gap:0;border-bottom:1px solid var(--border);flex-shrink:0;}
+.metric-tile{padding:10px 14px;border-right:1px solid var(--border);background:var(--s1);}
+.metric-tile:last-child{border-right:none;}
+.mt-label{font-size:9.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.07em;color:var(--text3);margin-bottom:3px;}
+.mt-val{font-size:18px;font-weight:600;letter-spacing:-0.02em;}
+.mt-change{font-size:10px;font-family:var(--mono);margin-top:1px;}
+.mt-change.up{color:var(--red);}
+.mt-change.dn{color:var(--green);}
+
+/* content split */
+.content{display:flex;flex:1;overflow:hidden;}
+
+/* errors feed */
+.errors-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--border);}
+.ep-hd{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:var(--s1);}
+.ep-title{font-size:13px;font-weight:500;display:flex;align-items:center;gap:7px;}
+.ep-live{display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:9.5px;color:var(--green);background:var(--green-dim);padding:2px 7px;border-radius:3px;border:1px solid var(--green-border);}
+.ep-live-dot{width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse 1.2s infinite;}
+.ep-body{flex:1;overflow-y:auto;}
+
+/* error row */
+.err-row{display:flex;align-items:flex-start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background 0.1s;}
+.err-row:hover{background:var(--s2);}
+.err-row.selected{background:var(--s2);border-left:2px solid var(--mw-blue);}
+.err-row.processing{background:var(--mw-blue-dim);border-left:2px solid var(--mw-blue);}
+.er-sev{width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-top:5px;}
+.er-body{flex:1;min-width:0;}
+.er-title{font-size:12.5px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.er-meta{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:11px;color:var(--text3);font-family:var(--mono);}
+.er-count{display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;flex-shrink:0;}
+.er-sparkline{display:flex;align-items:flex-end;gap:1px;height:18px;}
+.er-bar{width:3px;background:var(--red);border-radius:1px;opacity:0.6;}
+
+/* spark heights */
+.sh1{height:4px}.sh2{height:7px}.sh3{height:12px}.sh4{height:18px}.sh5{height:14px}.sh6{height:9px}.sh7{height:16px}.sh8{height:11px}
+
+/* ── OPSAI PANEL ── */
+.opsai-panel{width:400px;background:var(--s1);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;}
+.op-hd{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--s2);flex-shrink:0;}
+.op-title{font-size:13px;font-weight:500;display:flex;align-items:center;gap:7px;}
+.op-badge{font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:3px;background:var(--mw-blue-dim);color:var(--mw-blue);border:1px solid var(--mw-blue-border);}
+
+/* error selector */
+.err-selector{padding:10px 14px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.es-label{font-size:9.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.07em;color:var(--text3);margin-bottom:6px;}
+.es-input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:var(--r-sm);padding:7px 10px;font-family:var(--sans);font-size:12px;color:var(--text);outline:none;transition:border-color 0.15s;}
+.es-input:focus{border-color:var(--mw-blue-border);}
+.es-input::placeholder{color:var(--text3);}
+.es-row{display:flex;gap:6px;margin-top:6px;}
+.es-select{flex:1;background:var(--s2);border:1px solid var(--border);border-radius:var(--r-sm);padding:5px 7px;font-size:11.5px;color:var(--text);font-family:var(--sans);outline:none;}
+.es-select option{background:var(--s2);}
+.es-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;}
+.es-chip{font-size:10.5px;padding:2px 8px;border-radius:4px;background:var(--s3);border:1px solid var(--border);color:var(--text2);cursor:pointer;font-family:var(--sans);transition:all 0.12s;}
+.es-chip:hover{border-color:var(--mw-blue-border);color:var(--mw-blue);}
+.es-btns{display:flex;align-items:center;justify-content:space-between;margin-top:7px;}
+
+/* pipeline steps */
+.ps-panel{padding:8px 14px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.ps-title{font-size:9.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.08em;color:var(--text3);margin-bottom:6px;}
+.ps-list{display:flex;flex-direction:column;gap:2px;}
+.ps{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:var(--r-sm);font-size:10px;font-family:var(--mono);color:var(--text3);transition:all 0.15s;}
+.ps.done{color:var(--green);background:var(--green-dim);}
+.ps.active{color:var(--mw-blue);background:var(--mw-blue-dim);}
+.ps-ch{width:11px;flex-shrink:0;}
+
+/* agent feed */
+.op-feed{flex:1;overflow-y:auto;padding:10px 14px;}
+
+/* step cards */
+.astep{background:var(--s2);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:8px;animation:fadeUp 0.2s ease both;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.as-hd{display:flex;align-items:center;gap:7px;padding:7px 11px;background:var(--s3);border-bottom:1px solid var(--border);font-family:var(--mono);font-size:10px;color:var(--text2);}
+.dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.d-b{background:var(--mw-blue)}.d-g{background:var(--green)}.d-r{background:var(--red)}.d-a{background:var(--amber)}.d-p{background:var(--purple)}.d-t{background:var(--teal)}.d-o{background:var(--orange)}.d-pk{background:var(--pink)}
+.d-pulse{animation:dp 1.1s infinite;}
+@keyframes dp{0%,100%{opacity:1}50%{opacity:0.12}}
+.as-body{padding:9px 11px;}
+.code{font-family:var(--mono);font-size:10px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:7px 9px;color:var(--text2);white-space:pre-wrap;line-height:1.7;margin-bottom:6px;}
+.kw{color:var(--orange)}.str{color:var(--green)}.key{color:var(--mw-blue)}.num{color:var(--amber)}
+.think{border-left:2px solid var(--purple-border);padding:5px 9px;font-size:10.5px;color:var(--text2);font-style:italic;line-height:1.7;margin-bottom:5px;}
+.rr{display:flex;align-items:center;gap:6px;padding:4px 7px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);font-size:10px;margin-top:3px;}
+.rl{color:var(--text3);font-family:var(--mono);font-size:9px;min-width:80px;}
+.rv{color:var(--text);font-weight:500;font-size:10.5px;}
+.badge{margin-left:auto;font-family:var(--mono);font-size:9px;padding:2px 5px;border-radius:3px;white-space:nowrap;}
+.bg{background:var(--green-dim);color:var(--green);border:1px solid var(--green-border);}
+.bb{background:var(--mw-blue-dim);color:var(--mw-blue);border:1px solid var(--mw-blue-border);}
+.ba{background:var(--amber-dim);color:var(--amber);border:1px solid var(--amber-border);}
+.br{background:var(--red-dim);color:var(--red);border:1px solid var(--red-border);}
+.bp{background:var(--purple-dim);color:var(--purple);border:1px solid var(--purple-border);}
+.bt{background:var(--teal-dim);color:var(--teal);border:1px solid var(--teal-border);}
+
+/* code diff */
+.diff-box{background:var(--bg);border:1px solid var(--green-border);border-radius:var(--r);overflow:hidden;margin-top:6px;animation:fadeUp 0.2s ease both;}
+.diff-hd{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--s3);border-bottom:1px solid var(--border);font-family:var(--mono);font-size:9.5px;color:var(--text2);}
+.diff-body{padding:8px 10px;font-family:var(--mono);font-size:10.5px;line-height:1.8;}
+.diff-add{color:var(--green);background:rgba(34,197,94,0.06);padding:1px 4px;border-radius:2px;display:block;}
+.diff-del{color:var(--red);background:rgba(239,68,68,0.06);padding:1px 4px;border-radius:2px;display:block;text-decoration:line-through;opacity:0.7;}
+.diff-ctx{color:var(--text3);display:block;}
+
+/* PR card */
+.pr-card{background:var(--mw-blue-dim);border:1px solid var(--mw-blue-border);border-radius:var(--r);padding:10px 12px;margin-top:6px;animation:fadeUp 0.2s ease both;}
+.pr-title{font-size:10px;font-family:var(--mono);color:var(--mw-blue);margin-bottom:7px;display:flex;align-items:center;gap:6px;}
+.pr-body{font-size:11px;color:var(--text2);line-height:1.7;}
+.pr-btns{margin-top:8px;display:flex;gap:6px;}
+.pr-btn{padding:4px 10px;border-radius:var(--r-sm);font-size:10.5px;font-family:var(--sans);font-weight:500;cursor:pointer;border:1px solid var(--border2);background:var(--s2);color:var(--text2);transition:all 0.12s;}
+.pr-btn:hover{background:var(--s3);color:var(--text);}
+.pr-btn.primary{background:var(--mw-blue);border-color:var(--mw-blue);color:#fff;}
+.pr-btn.primary:hover{background:#3D6CF0;}
+
+/* typing */
+.typing{background:var(--s2);border:1px solid var(--border);border-radius:var(--r);padding:7px 10px;display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:8px;}
+.td{width:4px;height:4px;border-radius:50%;background:var(--text3);animation:tdot 1.1s infinite;}
+.td:nth-child(2){animation-delay:.18s}.td:nth-child(3){animation-delay:.36s}
+@keyframes tdot{0%,80%,100%{transform:scale(0.6);opacity:0.4}40%{transform:scale(1);opacity:1}}
+
+/* summary */
+.summary{background:var(--green-dim);border:1px solid var(--green-border);border-radius:var(--r);padding:11px 12px;margin-bottom:8px;animation:fadeUp 0.2s ease both;}
+.sum-title{font-size:10px;font-family:var(--mono);color:var(--green);margin-bottom:7px;}
+.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+.sum-item .sl{font-size:9px;font-family:var(--mono);color:var(--text3);margin-bottom:1px;}
+.sum-item .sv{font-size:11.5px;font-weight:500;}
+.sum-foot{margin-top:7px;padding-top:6px;border-top:1px solid var(--green-border);font-size:9px;font-family:var(--mono);color:var(--text3);}
+
+/* toast */
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%) translateY(12px);background:var(--text);color:var(--bg);padding:6px 14px;border-radius:5px;font-size:11.5px;font-family:var(--mono);opacity:0;transition:opacity 0.15s,transform 0.15s;pointer-events:none;z-index:999;}
+
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--s4);border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="tb-logo">
+    <div class="tb-logo-mark">M</div>
+    <span class="tb-logo-text">Middleware</span>
+  </div>
+  <div class="tb-nav">
+    <button class="tb-nav-item" onclick="showToast('Opening APM')">APM</button>
+    <button class="tb-nav-item" onclick="showToast('Opening Infrastructure')">Infrastructure</button>
+    <button class="tb-nav-item" onclick="showToast('Opening Logs')">Logs</button>
+    <button class="tb-nav-item" onclick="showToast('Opening RUM')">RUM</button>
+    <button class="tb-nav-item active">OpsAI</button>
+    <button class="tb-nav-item" onclick="showToast('Opening Dashboards')">Dashboards</button>
+    <button class="tb-nav-item" onclick="showToast('Opening Alerts')">Alerts</button>
+  </div>
+  <div class="tb-right">
+    <div class="tb-org">
+      <div class="tb-org-dot"></div>
+      <span>Acme Corp · Production</span>
+    </div>
+    <button class="tb-btn" onclick="showToast('Docs opened')">Docs</button>
+    <button class="tb-btn tb-btn-primary" onclick="showToast('OpsAI Agentic Mode: ON')">⚡ Agentic Mode</button>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb-section">
+      <div class="sb-label">OpsAI</div>
+      <button class="sb-item active"><span class="sb-ic">⚡</span> Error Fixing <span class="sb-ct" style="background:var(--red-dim);color:var(--red);">3</span></button>
+      <button class="sb-item" onclick="showToast('Opening Anomaly Detection')"><span class="sb-ic">📈</span> Anomaly Detection <span class="sb-ct">7</span></button>
+      <button class="sb-item" onclick="showToast('Opening K8s Debugging')"><span class="sb-ic">☸</span> K8s Debugging <span class="sb-ct">2</span></button>
+      <button class="sb-item" onclick="showToast('Opening Log Patterns')"><span class="sb-ic">📋</span> Log Patterns</button>
+      <button class="sb-item" onclick="showToast('Opening Agent Runs')"><span class="sb-ic">🤖</span> Agent Runs <span class="sb-ct">12</span></button>
+
+      <div class="sb-label">Observability</div>
+      <button class="sb-item" onclick="showToast('Opening APM Traces')"><span class="sb-ic">🔍</span> Traces</button>
+      <button class="sb-item" onclick="showToast('Opening Metrics')"><span class="sb-ic">📊</span> Metrics</button>
+      <button class="sb-item" onclick="showToast('Opening Logs')"><span class="sb-ic">📝</span> Logs</button>
+      <button class="sb-item" onclick="showToast('Opening RUM')"><span class="sb-ic">👤</span> RUM</button>
+      <button class="sb-item" onclick="showToast('Opening Continuous Profiler')"><span class="sb-ic">🔬</span> Profiler</button>
+
+      <div class="sb-label">Infrastructure</div>
+      <button class="sb-item" onclick="showToast('Opening Kubernetes')"><span class="sb-ic">☸</span> Kubernetes</button>
+      <button class="sb-item" onclick="showToast('Opening Containers')"><span class="sb-ic">🐳</span> Containers</button>
+      <button class="sb-item" onclick="showToast('Opening Databases')"><span class="sb-ic">🗄</span> Databases</button>
+      <button class="sb-item" onclick="showToast('Opening Serverless')"><span class="sb-ic">λ</span> Serverless</button>
+
+      <div class="sb-label">Platform</div>
+      <button class="sb-item" onclick="showToast('Opening Query Genie')"><span class="sb-ic">✨</span> Query Genie</button>
+      <button class="sb-item" onclick="showToast('Opening Alerts')">
+        <span class="sb-ic">🔔</span> Alerts
+        <div class="sb-alert-dot" style="margin-left:auto;"></div>
+      </button>
+      <button class="sb-item" onclick="showToast('Opening Integrations')"><span class="sb-ic">🔗</span> Integrations <span class="sb-ct">200+</span></button>
+    </div>
+
+    <div class="attr-card">
+      Built by <span>Shreyash Janbandhu</span><br>
+      M.Tech · IIIT Allahabad '26<br>
+      MERN + LangChain + AI Agents<br>
+      <a href="https://github.com/shreyash200120" target="_blank">github.com/shreyash200120</a>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- METRICS BAR -->
+    <div class="metrics-bar">
+      <div class="metric-tile">
+        <div class="mt-label">Error Rate</div>
+        <div class="mt-val" id="m-errrate" style="color:var(--red);">2.4%</div>
+        <div class="mt-change up">↑ 0.8% vs 1h ago</div>
+      </div>
+      <div class="metric-tile">
+        <div class="mt-label">P99 Latency</div>
+        <div class="mt-val" id="m-latency" style="color:var(--amber);">842ms</div>
+        <div class="mt-change up">↑ 320ms spike</div>
+      </div>
+      <div class="metric-tile">
+        <div class="mt-label">Throughput</div>
+        <div class="mt-val" style="color:var(--text);">4.2k</div>
+        <div class="mt-change dn">↓ 12% drop</div>
+      </div>
+      <div class="metric-tile">
+        <div class="mt-label">Auto-fixed</div>
+        <div class="mt-val" id="m-fixed" style="color:var(--green);">70%</div>
+        <div class="mt-change dn">↑ by OpsAI</div>
+      </div>
+      <div class="metric-tile">
+        <div class="mt-label">MTTR</div>
+        <div class="mt-val" style="color:var(--mw-blue);">4.2m</div>
+        <div class="mt-change dn">↓ 5x faster</div>
+      </div>
+      <div class="metric-tile">
+        <div class="mt-label">Agentic Mode</div>
+        <div class="mt-val" style="color:var(--green);font-size:14px;">Active</div>
+        <div class="mt-change dn" style="color:var(--green);">● autopilot on</div>
+      </div>
+    </div>
+
+    <!-- SPLIT -->
+    <div class="content">
+
+      <!-- ERRORS FEED -->
+      <div class="errors-panel">
+        <div class="ep-hd">
+          <div class="ep-title">
+            Live Errors · APM + RUM + Logs
+            <div class="ep-live"><div class="ep-live-dot"></div>live</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="tb-btn" style="font-size:11px;" onclick="showToast('Filter applied')">Filter ▾</button>
+            <button class="tb-btn" style="font-size:11px;" onclick="resetDemo()">↺ Reset</button>
+          </div>
+        </div>
+        <div class="ep-body" id="errors-body">
+
+          <div style="padding:6px 16px;font-size:9.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;color:var(--text3);display:grid;grid-template-columns:14px 180px 1fr 60px 70px;gap:8px;background:var(--s1);border-bottom:1px solid var(--border);align-items:center;">
+            <span></span><span>Service</span><span>Error</span><span>Count</span><span>Trend</span>
+          </div>
+
+          <div class="err-row processing" id="row-0" onclick="selectError(0)">
+            <div class="er-sev" style="background:var(--red);box-shadow:0 0 5px rgba(239,68,68,0.5);"></div>
+            <div class="er-body">
+              <div class="er-title">NullPointerException: Cannot read property 'userId' of undefined</div>
+              <div class="er-meta"><span>payment-service</span><span>·</span><span>Node.js</span><span>·</span><span>2m ago</span><span style="color:var(--mw-blue);">● OpsAI processing</span></div>
+            </div>
+            <div class="er-count" style="color:var(--red);">1,284 <span style="color:var(--text3);">/ hr</span></div>
+            <div class="er-sparkline">
+              <div class="er-bar sh2"></div><div class="er-bar sh3"></div><div class="er-bar sh2"></div><div class="er-bar sh4"></div><div class="er-bar sh4" style="opacity:1;"></div>
+            </div>
+          </div>
+
+          <div class="err-row" id="row-1" onclick="selectError(1)">
+            <div class="er-sev" style="background:var(--amber);"></div>
+            <div class="er-body">
+              <div class="er-title">TimeoutError: Database query exceeded 5000ms threshold</div>
+              <div class="er-meta"><span>user-api</span><span>·</span><span>Python</span><span>·</span><span>5m ago</span></div>
+            </div>
+            <div class="er-count" style="color:var(--amber);">342 <span style="color:var(--text3);">/ hr</span></div>
+            <div class="er-sparkline">
+              <div class="er-bar sh1" style="background:var(--amber);"></div><div class="er-bar sh3" style="background:var(--amber);"></div><div class="er-bar sh3" style="background:var(--amber);"></div><div class="er-bar sh4" style="background:var(--amber);opacity:1;"></div>
+            </div>
+          </div>
+
+          <div class="err-row" id="row-2" onclick="selectError(2)">
+            <div class="er-sev" style="background:var(--red);"></div>
+            <div class="er-body">
+              <div class="er-title">UnhandledPromiseRejection: JWT signature verification failed</div>
+              <div class="er-meta"><span>auth-service</span><span>·</span><span>Node.js</span><span>·</span><span>8m ago</span></div>
+            </div>
+            <div class="er-count" style="color:var(--red);">891 <span style="color:var(--text3);">/ hr</span></div>
+            <div class="er-sparkline">
+              <div class="er-bar sh3"></div><div class="er-bar sh4" style="opacity:1;"></div><div class="er-bar sh4" style="opacity:1;"></div><div class="er-bar sh3"></div><div class="er-bar sh4" style="opacity:1;"></div>
+            </div>
+          </div>
+
+          <div class="err-row" id="row-3" onclick="selectError(3)">
+            <div class="er-sev" style="background:var(--purple);"></div>
+            <div class="er-body">
+              <div class="er-title">MemoryError: Pod acme-worker-6f8d9 OOMKilled — limit 512Mi exceeded</div>
+              <div class="er-meta"><span>k8s/worker</span><span>·</span><span>Kubernetes</span><span>·</span><span>12m ago</span></div>
+            </div>
+            <div class="er-count" style="color:var(--purple);">18 <span style="color:var(--text3);">restarts</span></div>
+            <div class="er-sparkline">
+              <div class="er-bar sh1" style="background:var(--purple);"></div><div class="er-bar sh1" style="background:var(--purple);"></div><div class="er-bar sh2" style="background:var(--purple);"></div><div class="er-bar sh4" style="background:var(--purple);opacity:1;"></div>
+            </div>
+          </div>
+
+          <div class="err-row" id="row-4" onclick="selectError(4)">
+            <div class="er-sev" style="background:var(--amber);"></div>
+            <div class="er-body">
+              <div class="er-title">ReferenceError: Cannot access 'config' before initialization</div>
+              <div class="er-meta"><span>frontend/React</span><span>·</span><span>RUM</span><span>·</span><span>15m ago</span></div>
+            </div>
+            <div class="er-count" style="color:var(--amber);">227 <span style="color:var(--text3);">/ hr</span></div>
+            <div class="er-sparkline">
+              <div class="er-bar sh2" style="background:var(--amber);"></div><div class="er-bar sh3" style="background:var(--amber);"></div><div class="er-bar sh4" style="background:var(--amber);opacity:1;"></div>
+            </div>
+          </div>
+
+          <!-- resolved rows appear here -->
+          <div id="resolved-rows"></div>
+
+        </div>
+      </div>
+
+      <!-- OPSAI PANEL -->
+      <div class="opsai-panel">
+        <div class="op-hd">
+          <div class="op-title">
+            <span style="color:var(--mw-blue);font-size:15px;">⚡</span>
+            OpsAI Agent
+            <span class="op-badge">agentic mode</span>
+          </div>
+          <button class="tb-btn" style="font-size:11px;" onclick="resetDemo()">↺ Reset</button>
+        </div>
+
+        <!-- error selector -->
+        <div class="err-selector">
+          <div class="es-label">Error to fix · from APM / RUM / Logs / K8s</div>
+          <input class="es-input" id="err-input" value="NullPointerException: Cannot read property 'userId' of undefined in payment-service/checkout.js line 142">
+          <div class="es-row">
+            <select class="es-select" id="svc-select">
+              <option>payment-service · Node.js</option>
+              <option>user-api · Python</option>
+              <option>auth-service · Node.js</option>
+              <option>k8s/worker · Kubernetes</option>
+              <option>frontend · React/RUM</option>
+            </select>
+            <select class="es-select" id="env-select">
+              <option>Production</option>
+              <option>Staging</option>
+              <option>Dev</option>
+            </select>
+          </div>
+          <div class="es-chips">
+            <span class="es-chip" onclick="setErr('NullPointerException: Cannot read property userId of undefined',0)">NPE crash</span>
+            <span class="es-chip" onclick="setErr('TimeoutError: Database query exceeded 5000ms threshold',1)">DB timeout</span>
+            <span class="es-chip" onclick="setErr('JWT signature verification failed — token expired',2)">JWT error</span>
+            <span class="es-chip" onclick="setErr('Pod OOMKilled — memory limit 512Mi exceeded',3)">K8s OOM</span>
+            <span class="es-chip" onclick="setErr('ReferenceError: Cannot access config before initialization',4)">RUM error</span>
+          </div>
+          <div class="es-btns">
+            <span style="font-size:10px;color:var(--text3);font-family:var(--mono);">GitHub connected · auto-PR enabled</span>
+            <button class="tb-btn tb-btn-primary" style="font-size:11.5px;" onclick="runAgent()">⚡ Fix with OpsAI</button>
+          </div>
+        </div>
+
+        <!-- pipeline -->
+        <div class="ps-panel">
+          <div class="ps-title">OpsAI Pipeline</div>
+          <div class="ps-list">
+            <div class="ps" id="p0"><span class="ps-ch">○</span>error_detector</div>
+            <div class="ps" id="p1"><span class="ps-ch">○</span>root_cause_analyzer</div>
+            <div class="ps" id="p2"><span class="ps-ch">○</span>anomaly_detector</div>
+            <div class="ps" id="p3"><span class="ps-ch">○</span>trace_correlator</div>
+            <div class="ps" id="p4"><span class="ps-ch">○</span>log_pattern_analyzer</div>
+            <div class="ps" id="p5"><span class="ps-ch">○</span>code_fix_generator</div>
+            <div class="ps" id="p6"><span class="ps-ch">○</span>pr_creator</div>
+          </div>
+        </div>
+
+        <div class="op-feed" id="feed">
+          <div style="text-align:center;padding:14px 0;font-size:10.5px;color:var(--text3);font-family:var(--mono);">Select an error → OpsAI will detect, diagnose, and fix →</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const feed = document.getElementById('feed');
+let running = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.opacity = '1'; t.style.transform = 'translateX(-50%) translateY(0)';
+  clearTimeout(t._t);
+  t._t = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(-50%) translateY(12px)'; }, 2000);
+}
+
+function setPs(i, state) {
+  const el = document.getElementById('p' + i);
+  el.className = 'ps ' + (state || '');
+  el.querySelector('.ps-ch').textContent = state === 'done' ? '✓' : state === 'active' ? '▶' : '○';
+}
+function resetPs() { for (let i = 0; i < 7; i++) setPs(i, ''); }
+
+function addEl(html) {
+  const d = document.createElement('div'); d.innerHTML = html;
+  feed.appendChild(d.firstElementChild || d);
+  feed.scrollTop = feed.scrollHeight;
+}
+function addTyping() {
+  const el = document.createElement('div');
+  el.id = 'typing'; el.className = 'typing';
+  el.innerHTML = '<div class="td"></div><div class="td"></div><div class="td"></div><span style="margin-left:4px;">OpsAI analyzing...</span>';
+  feed.appendChild(el); feed.scrollTop = feed.scrollHeight; return el;
+}
+
+function selectError(idx) {
+  document.querySelectorAll('.err-row').forEach((r, i) => {
+    r.classList.remove('selected');
+    if (i !== idx) r.classList.remove('processing');
+  });
+  document.getElementById('row-' + idx)?.classList.add('selected');
+  const errors = [
+    ['NullPointerException: Cannot read property userId of undefined in payment-service/checkout.js line 142', 'payment-service · Node.js'],
+    ['TimeoutError: Database query exceeded 5000ms threshold in user-api/db.py line 89', 'user-api · Python'],
+    ['JWT signature verification failed — token expired or tampered', 'auth-service · Node.js'],
+    ['Pod OOMKilled — memory limit 512Mi exceeded in acme-worker-6f8d9', 'k8s/worker · Kubernetes'],
+    ['ReferenceError: Cannot access config before initialization in App.jsx line 34', 'frontend · React/RUM']
+  ];
+  document.getElementById('err-input').value = errors[idx][0];
+  document.getElementById('svc-select').selectedIndex = idx;
+}
+
+function setErr(txt, idx) {
+  document.getElementById('err-input').value = txt;
+  document.getElementById('svc-select').selectedIndex = idx;
+  selectError(idx);
+}
+
+function resetDemo() {
+  feed.innerHTML = '<div style="text-align:center;padding:14px 0;font-size:10.5px;color:var(--text3);font-family:var(--mono);">Select an error → OpsAI will detect, diagnose, and fix →</div>';
+  resetPs(); running = false;
+  document.getElementById('resolved-rows').innerHTML = '';
+  document.querySelectorAll('.err-row').forEach(r => r.classList.remove('selected', 'processing'));
+  document.getElementById('row-0').classList.add('processing');
+}
+
+const presets = {
+  0: {
+    svc: 'payment-service', lang: 'Node.js', file: 'checkout.js', line: 142,
+    type: 'NullPointerException', source: 'APM Traces',
+    rootCause: 'userId property accessed on undefined session object when user is not authenticated',
+    anomaly: 'Error rate spiked 340% over 12min — correlates with deploy v2.4.1 at 14:22',
+    traceId: 'trace-7f8a9b2c', spanId: 'span-checkout-validate',
+    logPattern: '1,284 occurrences in 1h — pattern: "session.userId" access without null guard',
+    fixDesc: 'Add null check before accessing session.userId',
+    diff: [
+      { type: 'ctx', code: 'async function processCheckout(req, res) {' },
+      { type: 'ctx', code: '  const session = await getSession(req);' },
+      { type: 'del', code: '  const userId = session.userId;' },
+      { type: 'add', code: '  if (!session || !session.userId) {' },
+      { type: 'add', code: '    return res.status(401).json({ error: "Not authenticated" });' },
+      { type: 'add', code: '  }' },
+      { type: 'add', code: '  const userId = session.userId;' },
+      { type: 'ctx', code: '  // continue checkout flow...' },
+    ],
+    prTitle: 'fix(payment): add null guard for session.userId in checkout',
+    prNum: 847, branchName: 'opsai/fix-checkout-null-check',
+    mttr: '3.2 minutes', severity: 'Critical'
+  },
+  1: {
+    svc: 'user-api', lang: 'Python', file: 'db.py', line: 89,
+    type: 'TimeoutError', source: 'APM Traces + Logs',
+    rootCause: 'Missing database index on users.email column — full table scan on 2.4M rows',
+    anomaly: 'P99 latency 842ms vs SLA 500ms — triggered after users table grew past 2M rows',
+    traceId: 'trace-3d4e5f6a', spanId: 'span-db-query-users',
+    logPattern: '342 slow queries in 1h — avg 4.8s — all matching "SELECT * FROM users WHERE email ="',
+    fixDesc: 'Add composite index on users.email for faster lookups',
+    diff: [
+      { type: 'ctx', code: '# Migration: add_email_index' },
+      { type: 'ctx', code: 'def upgrade():' },
+      { type: 'add', code: '    op.create_index("idx_users_email", "users", ["email"], unique=True)' },
+      { type: 'ctx', code: '' },
+      { type: 'ctx', code: '# user_repository.py line 89' },
+      { type: 'del', code: '    query = db.query(User).filter(User.email == email).first()' },
+      { type: 'add', code: '    query = db.query(User).filter(User.email == email).limit(1).first()' },
+    ],
+    prTitle: 'fix(db): add index on users.email to fix query timeout',
+    prNum: 848, branchName: 'opsai/fix-users-email-index',
+    mttr: '4.8 minutes', severity: 'High'
+  },
+  2: {
+    svc: 'auth-service', lang: 'Node.js', file: 'jwt.js', line: 67,
+    type: 'UnhandledPromiseRejection', source: 'APM Traces + RUM',
+    rootCause: 'JWT_SECRET env var not updated after key rotation — old tokens failing verification',
+    anomaly: '891 auth failures/hr — spike at 14:05 correlates with secret rotation at 14:03',
+    traceId: 'trace-9c1d2e3f', spanId: 'span-jwt-verify',
+    logPattern: 'Pattern: "JsonWebTokenError: invalid signature" — 100% after 14:05 deploy',
+    fixDesc: 'Update JWT_SECRET env var and add graceful error handling for token errors',
+    diff: [
+      { type: 'ctx', code: '// jwt.js — verifyToken middleware' },
+      { type: 'del', code: '  const decoded = jwt.verify(token, process.env.JWT_SECRET);' },
+      { type: 'add', code: '  try {' },
+      { type: 'add', code: '    const decoded = jwt.verify(token, process.env.JWT_SECRET);' },
+      { type: 'add', code: '  } catch (err) {' },
+      { type: 'add', code: '    return res.status(401).json({ error: "Token expired, please login again" });' },
+      { type: 'add', code: '  }' },
+    ],
+    prTitle: 'fix(auth): handle JWT verification errors gracefully after key rotation',
+    prNum: 849, branchName: 'opsai/fix-jwt-error-handling',
+    mttr: '2.1 minutes', severity: 'Critical'
+  },
+  3: {
+    svc: 'k8s/acme-worker', lang: 'Kubernetes', file: 'worker-deployment.yaml', line: 28,
+    type: 'OOMKill', source: 'K8s Events + Metrics',
+    rootCause: 'Memory limit 512Mi too low — worker processes 3x more jobs since traffic spike, needs 1Gi',
+    anomaly: 'Pod restarts: 18 in 2h — memory usage hits 512Mi within 4min of startup',
+    traceId: 'k8s-event-OOMKilled', spanId: 'pod/acme-worker-6f8d9',
+    logPattern: 'K8s event: OOMKilled × 18 — last seen: 2m ago — memory: 512Mi/512Mi at kill',
+    fixDesc: 'Increase memory limit to 1Gi and set proper resource requests',
+    diff: [
+      { type: 'ctx', code: '# worker-deployment.yaml' },
+      { type: 'ctx', code: '        resources:' },
+      { type: 'del', code: '          limits:' },
+      { type: 'del', code: '            memory: "512Mi"' },
+      { type: 'del', code: '          requests:' },
+      { type: 'del', code: '            memory: "256Mi"' },
+      { type: 'add', code: '          limits:' },
+      { type: 'add', code: '            memory: "1Gi"' },
+      { type: 'add', code: '          requests:' },
+      { type: 'add', code: '            memory: "512Mi"' },
+    ],
+    prTitle: 'fix(k8s): increase worker memory limit to 1Gi to prevent OOMKill',
+    prNum: 850, branchName: 'opsai/fix-worker-memory-limit',
+    mttr: '5.4 minutes', severity: 'High'
+  },
+  4: {
+    svc: 'frontend', lang: 'React', file: 'App.jsx', line: 34,
+    type: 'ReferenceError', source: 'RUM + Session Replay',
+    rootCause: 'config object used before async initialization completes — race condition in useEffect',
+    anomaly: '227 JS errors/hr affecting 18% of users — started after deploy v3.1.0',
+    traceId: 'rum-session-4a5b6c', spanId: 'App.jsx:34',
+    logPattern: 'RUM pattern: "config is undefined" — triggered on page load before useEffect resolves',
+    fixDesc: 'Add loading guard before accessing config in render',
+    diff: [
+      { type: 'ctx', code: '// App.jsx' },
+      { type: 'del', code: 'function App() {' },
+      { type: 'del', code: '  const { theme } = config;' },
+      { type: 'add', code: 'function App() {' },
+      { type: 'add', code: '  if (!config || !config.initialized) return <LoadingSpinner />;' },
+      { type: 'add', code: '  const { theme } = config;' },
+      { type: 'ctx', code: '  return <ThemeProvider theme={theme}>' },
+    ],
+    prTitle: 'fix(frontend): guard config access before initialization in App.jsx',
+    prNum: 851, branchName: 'opsai/fix-config-race-condition',
+    mttr: '3.8 minutes', severity: 'Medium'
+  }
+};
+
+function getPresetIdx() {
+  return document.getElementById('svc-select').selectedIndex;
+}
+
+async function runAgent() {
+  if (running) return;
+  running = true;
+  feed.innerHTML = '';
+  resetPs();
+
+  const errText = document.getElementById('err-input').value;
+  const idx = getPresetIdx();
+  const p = presets[idx] || presets[0];
+  const prNum = p.prNum;
+
+  // highlight selected row
+  document.querySelectorAll('.err-row').forEach(r => r.classList.remove('processing'));
+  const selRow = document.getElementById('row-' + idx);
+  if (selRow) { selRow.classList.add('processing'); selRow.classList.add('selected'); }
+
+  // STEP 0: error detector
+  setPs(0, 'active');
+  let t = addTyping(); await sleep(800); t.remove();
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-r d-pulse"></div>error_detector · ${p.source}</div>
+    <div class="as-body">
+      <div class="code"><span class="kw">opsai.detect</span>({
+  <span class="key">service</span>: <span class="str">"${p.svc}"</span>,
+  <span class="key">error_type</span>: <span class="str">"${p.type}"</span>,
+  <span class="key">file</span>: <span class="str">"${p.file}:${p.line}"</span>
+})</div>
+      <div class="rr"><span class="rl">error_type</span><span class="rv">${p.type}</span><span class="badge br">detected</span></div>
+      <div class="rr"><span class="rl">service</span><span class="rv">${p.svc} · ${p.lang}</span><span class="badge bb">identified</span></div>
+      <div class="rr"><span class="rl">trace_id</span><span class="rv">${p.traceId}</span><span class="badge bt">linked</span></div>
+      <div class="rr"><span class="rl">severity</span><span class="rv">${p.severity}</span><span class="badge ${p.severity === 'Critical' ? 'br' : 'ba'}">${p.severity.toLowerCase()}</span></div>
+    </div>
+  </div>`);
+  setPs(0, 'done'); await sleep(180);
+
+  // STEP 1: root cause
+  setPs(1, 'active');
+  t = addTyping(); await sleep(900); t.remove();
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-p"></div>root_cause_analyzer · traces + logs + metrics</div>
+    <div class="as-body">
+      <div class="think">Correlating APM spans, log patterns, and metric anomalies to identify the precise root cause.</div>
+      <div class="rr"><span class="rl">root_cause</span><span class="rv">${p.rootCause}</span><span class="badge br">found</span></div>
+      <div class="rr"><span class="rl">file</span><span class="rv">${p.file} · line ${p.line}</span><span class="badge bb">pinpointed</span></div>
+      <div class="rr"><span class="rl">confidence</span><span class="rv">97.2% · high confidence fix available</span><span class="badge bg">high</span></div>
+    </div>
+  </div>`);
+  setPs(1, 'done'); await sleep(180);
+
+  // STEP 2: anomaly detector
+  setPs(2, 'active');
+  t = addTyping(); await sleep(750); t.remove();
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-a"></div>anomaly_detector · metrics baseline comparison</div>
+    <div class="as-body">
+      <div class="code"><span class="kw">opsai.anomaly</span>.scan({
+  <span class="key">service</span>: <span class="str">"${p.svc}"</span>,
+  <span class="key">window</span>: <span class="str">"last_1h"</span>,
+  <span class="key">baseline</span>: <span class="str">"last_7d"</span>
+})</div>
+      <div class="rr"><span class="rl">anomaly</span><span class="rv">${p.anomaly}</span><span class="badge br">detected</span></div>
+      <div class="rr"><span class="rl">false_positive</span><span class="rv">Eliminated — confirmed real issue</span><span class="badge bg">clean</span></div>
+    </div>
+  </div>`);
+  setPs(2, 'done'); await sleep(180);
+
+  // STEP 3: trace correlator
+  setPs(3, 'active');
+  t = addTyping(); await sleep(700); t.remove();
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-t"></div>trace_correlator · distributed tracing</div>
+    <div class="as-body">
+      <div class="rr"><span class="rl">trace_id</span><span class="rv">${p.traceId}</span><span class="badge bt">linked</span></div>
+      <div class="rr"><span class="rl">span</span><span class="rv">${p.spanId}</span><span class="badge bb">isolated</span></div>
+      <div class="rr"><span class="rl">upstream</span><span class="rv">No upstream errors — isolated to ${p.svc}</span><span class="badge bg">clear</span></div>
+      <div class="rr"><span class="rl">impact</span><span class="rv">${p.severity === 'Critical' ? 'Revenue-impacting — checkout flow blocked' : p.severity === 'High' ? 'User-facing — degraded experience' : 'Frontend — 18% users affected'}</span><span class="badge ${p.severity === 'Critical' ? 'br' : 'ba'}">impact</span></div>
+    </div>
+  </div>`);
+  setPs(3, 'done'); await sleep(180);
+
+  // STEP 4: log pattern
+  setPs(4, 'active');
+  t = addTyping(); await sleep(800); t.remove();
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-b"></div>log_pattern_analyzer · log intelligence</div>
+    <div class="as-body">
+      <div class="think">Scanning log corpus for patterns, frequency, and behavioral signatures across the error window.</div>
+      <div class="rr"><span class="rl">pattern</span><span class="rv">${p.logPattern}</span><span class="badge bb">found</span></div>
+      <div class="rr"><span class="rl">first_seen</span><span class="rv">Correlates with last deploy — confirmed regression</span><span class="badge br">regression</span></div>
+    </div>
+  </div>`);
+  setPs(4, 'done'); await sleep(180);
+
+  // STEP 5: code fix generator
+  setPs(5, 'active');
+  t = addTyping(); await sleep(950); t.remove();
+  const diffRows = p.diff.map(d => `<span class="diff-${d.type}">${d.type === 'add' ? '+ ' : d.type === 'del' ? '- ' : '  '}${d.code}</span>`).join('');
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-g"></div>code_fix_generator · AI-powered · GitHub context</div>
+    <div class="as-body">
+      <div class="think">${p.fixDesc}. OpsAI reads only the specific file related to the error for context.</div>
+      <div class="diff-box">
+        <div class="diff-hd">
+          <span>📄 ${p.file} · line ${p.line}</span>
+          <span style="color:var(--green);">+${p.diff.filter(d=>d.type==='add').length} −${p.diff.filter(d=>d.type==='del').length}</span>
+        </div>
+        <div class="diff-body">${diffRows}</div>
+      </div>
+      <div class="rr" style="margin-top:6px;"><span class="rl">fix_type</span><span class="rv">${p.fixDesc}</span><span class="badge bg">ready</span></div>
+      <div class="rr"><span class="rl">test_impact</span><span class="rv">0 existing tests affected</span><span class="badge bg">safe</span></div>
+    </div>
+  </div>`);
+  setPs(5, 'done'); await sleep(180);
+
+  // STEP 6: PR creator
+  setPs(6, 'active');
+  t = addTyping(); await sleep(750); t.remove();
+  addEl(`<div class="astep">
+    <div class="as-hd"><div class="dot d-b"></div>pr_creator · GitHub integration · auto-PR</div>
+    <div class="as-body">
+      <div class="pr-card">
+        <div class="pr-title">⬆ Pull Request #${prNum} opened by OpsAI</div>
+        <div class="pr-body">
+          <strong style="color:var(--text);">${p.prTitle}</strong><br><br>
+          Branch: <code style="color:var(--mw-blue);">${p.branchName}</code><br>
+          Files changed: <code style="color:var(--text2);">${p.file}</code><br>
+          Root cause: ${p.rootCause}<br>
+          Error rate after fix: <span style="color:var(--green);">0% (projected)</span>
+        </div>
+        <div class="pr-btns">
+          <button class="pr-btn primary" onclick="showToast('PR #${prNum} approved and merged!')">Merge PR</button>
+          <button class="pr-btn" onclick="showToast('Opening PR #${prNum} on GitHub')">View on GitHub</button>
+          <button class="pr-btn" onclick="showToast('Edit suggestion opened')">Edit</button>
+        </div>
+      </div>
+      <div class="rr" style="margin-top:4px;"><span class="rl">mttr</span><span class="rv">${p.mttr} — detection to fix</span><span class="badge bg">5x faster</span></div>
+      <div class="rr"><span class="rl">auto_deploy</span><span class="rv">CI/CD triggered on merge</span><span class="badge bt">ready</span></div>
+    </div>
+  </div>`);
+  setPs(6, 'done');
+
+  // update metrics
+  document.getElementById('m-errrate').textContent = '0.3%';
+  document.getElementById('m-errrate').style.color = 'var(--green)';
+  document.getElementById('m-latency').textContent = p.idx === 1 ? '180ms' : '210ms';
+  document.getElementById('m-latency').style.color = 'var(--green)';
+  document.getElementById('m-fixed').textContent = '71%';
+
+  // mark error as resolved
+  if (selRow) {
+    selRow.classList.remove('processing');
+    const meta = selRow.querySelector('.er-meta');
+    if (meta) {
+      const fix = document.createElement('span');
+      fix.style.color = 'var(--green)';
+      fix.textContent = '● OpsAI fixed · PR #' + prNum;
+      meta.appendChild(fix);
+    }
+  }
+
+  // add resolved row
+  const resolved = document.getElementById('resolved-rows');
+  const rr = document.createElement('div');
+  rr.className = 'err-row';
+  rr.style.opacity = '0.6';
+  rr.innerHTML = `
+    <div class="er-sev" style="background:var(--green);"></div>
+    <div class="er-body">
+      <div class="er-title" style="color:var(--text2);">${errText.substring(0, 70)}…</div>
+      <div class="er-meta"><span>${p.svc}</span><span>·</span><span style="color:var(--green);">✓ Fixed by OpsAI · PR #${prNum}</span><span>·</span><span>${p.mttr}</span></div>
+    </div>
+    <span class="badge bg">resolved</span>`;
+  resolved.appendChild(rr);
+
+  await sleep(250);
+  addEl(`<div class="summary">
+    <div class="sum-title">⚡ OpsAI · Error detected, diagnosed, and fixed automatically</div>
+    <div class="sum-grid">
+      <div class="sum-item"><div class="sl">Error Type</div><div class="sv">${p.type}</div></div>
+      <div class="sum-item"><div class="sl">Service</div><div class="sv">${p.svc}</div></div>
+      <div class="sum-item"><div class="sl">Root Cause</div><div class="sv" style="font-size:10.5px;">${p.rootCause.substring(0, 38)}…</div></div>
+      <div class="sum-item"><div class="sl">Fix</div><div class="sv" style="font-size:10.5px;">${p.fixDesc.substring(0, 38)}…</div></div>
+      <div class="sum-item"><div class="sl">PR Opened</div><div class="sv">#${prNum}</div></div>
+      <div class="sum-item"><div class="sl">MTTR</div><div class="sv" style="color:var(--green);">${p.mttr}</div></div>
+    </div>
+    <div class="sum-foot">7 OpsAI steps · detect → root cause → anomaly → trace → logs → code fix → PR · github.com/shreyash200120</div>
+  </div>`);
+
+  running = false;
+}
+
+setTimeout(runAgent, 500);
+</script>
+</body>
+</html>
